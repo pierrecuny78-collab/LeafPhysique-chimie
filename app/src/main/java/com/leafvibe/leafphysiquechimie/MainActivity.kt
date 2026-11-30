@@ -1,6 +1,7 @@
 package com.leafvibe.leafphysiquechimie
 
 import android.os.Bundle
+import android.content.Intent
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.*
@@ -16,6 +17,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.*
 import org.json.JSONArray
@@ -35,6 +37,8 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         val prefs = getSharedPreferences("leafphysiquechimie", MODE_PRIVATE)
+        val incomingShare = if (intent?.action == Intent.ACTION_SEND && intent?.type == "text/plain") intent?.getStringExtra(Intent.EXTRA_TEXT) else null
+        if (incomingShare != null) setIntent(Intent(this, MainActivity::class.java))
         setContent {
             var entries by remember {
                 val arr = runCatching { JSONArray(prefs.getString("entries", "[]")) }.getOrElse { JSONArray() }
@@ -44,7 +48,15 @@ class MainActivity : ComponentActivity() {
                     loaded += Entry(o.optLong("id", i.toLong()), o.optString("title"), o.optString("category"),
                         o.optString("formula"), o.optString("explanation"), o.optString("kind", "Formule"), o.optBoolean("favorite"))
                 }
-                mutableStateOf(if (prefs.contains("entries")) loaded else samples())
+                val initial = (if (prefs.contains("entries")) loaded else samples()).toMutableList()
+                if (incomingShare != null) {
+                    val payload = runCatching { JSONObject(incomingShare) }.getOrNull()
+                    val sharedTitle = payload?.optString("title").orEmpty().ifBlank { "Élément partagé" }
+                    val sharedFormula = payload?.optString("formula").orEmpty().ifBlank { payload?.optString("expression").orEmpty().ifBlank { incomingShare } }
+                    val sharedExplanation = payload?.optString("explanation").orEmpty().ifBlank { "Importé depuis une autre application LeafVibe." }
+                    initial.add(Entry(System.currentTimeMillis(), sharedTitle, "Depuis LeafMath", sharedFormula, sharedExplanation, "Formule"))
+                }
+                mutableStateOf(initial)
             }
             fun save(list: List<Entry>) {
                 val arr = JSONArray()
@@ -53,6 +65,7 @@ class MainActivity : ComponentActivity() {
                 prefs.edit().putString("entries",arr.toString()).apply()
                 entries = list
             }
+            LaunchedEffect(incomingShare) { if (incomingShare != null) save(entries) }
             LeafScienceScreen(entries, ::save)
         }
     }
@@ -78,6 +91,7 @@ private fun samples() = listOf(
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun LeafScienceScreen(entries: List<Entry>, onSave: (List<Entry>) -> Unit) {
+    val context = LocalContext.current
     var tab by remember { mutableStateOf("Accueil") }
     var query by remember { mutableStateOf("") }
     var selected by remember { mutableStateOf<Entry?>(null) }
@@ -143,6 +157,12 @@ private fun LeafScienceScreen(entries: List<Entry>, onSave: (List<Entry>) -> Uni
                                 Text(selected!!.category+" • "+selected!!.kind,color=Yellow,fontSize=11.sp)
                                 Row(horizontalArrangement=Arrangement.spacedBy(6.dp)) {
                                     OutlinedButton(onClick={calcInput=selected!!.formula;tab="Outils";selected=null}) { Text("Utiliser") }
+                                    OutlinedButton(onClick={
+                                        val payload=JSONObject().put("source","LeafPhysiqueChimie").put("title",selected!!.title)
+                                            .put("formula",selected!!.formula).put("explanation",selected!!.explanation)
+                                        val send=Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT,payload.toString())
+                                        context.startActivity(Intent.createChooser(send,"Partager vers une application LeafVibe"))
+                                    }) { Icon(Icons.Default.Share,null);Text("Partager") }
                                     TextButton(onClick={selected=null}) { Text("Fermer") }
                                 }
                             }
