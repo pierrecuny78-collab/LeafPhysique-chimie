@@ -243,7 +243,7 @@ private fun LeafScienceScreen(entries: List<Entry>, onSave: (List<Entry>) -> Uni
                         Row(Modifier.horizontalScroll(rememberScrollState()),horizontalArrangement=Arrangement.spacedBy(5.dp)) {
                             categories.forEach { c -> FilterChip(selected=categoryFilter==c,onClick={categoryFilter=c},label={Text(c)}) }
                         }
-                        FilterChip(selected=favOnly,onClick={favOnly=!favOnly,label={Text("Favoris")},leadingIcon={Icon(Icons.Default.Star,null)})
+                        FilterChip(selected=favOnly,onClick={favOnly=!favOnly},label={Text("Favoris")},leadingIcon={Icon(Icons.Default.Star,null)})
                     }
                     val scoped=visible.filter { e ->
                         when(tab) {
@@ -359,7 +359,7 @@ private class FormulaParser(private val s:String) {
         }
         return sum
     }
-    fun calculate():Double{val v=group();if(p!=s.length)error("Parenthèse fermante inattendue");if(v<=0||s.isBlank())error("Formule vide");return v}
+    fun calculate():Double{if(s.isBlank()||s.length>120)error("Formule vide ou trop longue");val v=group();if(p!=s.length)error("Parenthèse fermante inattendue");if(v<=0||s.isBlank())error("Formule vide");return v}
 }
 private object MolarMass {
     fun calculate(input:String):String=try {
